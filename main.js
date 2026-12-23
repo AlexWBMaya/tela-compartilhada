@@ -85,10 +85,11 @@ let latestUpdateInfo = null;
 function createMainWindow() {
   const primaryDisplay = screen.getPrimaryDisplay();
   const { width, height } = primaryDisplay.workAreaSize;
+  const isPortraitDisplay = height > width;
 
   mainWindow = new BrowserWindow({
-    width: Math.min(1440, Math.round(width * 0.88)),
-    height: Math.min(900, Math.round(height * 0.88)),
+    width: Math.min(isPortraitDisplay ? 1040 : 1440, Math.round(width * 0.88)),
+    height: Math.min(isPortraitDisplay ? 1600 : 900, Math.round(height * 0.88)),
     minWidth: 360,
     minHeight: 240,
     frame: false,

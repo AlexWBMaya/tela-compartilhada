@@ -2,7 +2,7 @@ import { MultiStreamRoomEngine, QUALITY_PRESETS } from './webrtc-engine.js';
 
 const uiState = {
   env: null,
-  layoutMode: 'grid', // 'grid' | 'spotlight' | 'single'
+  layoutMode: 'grid', // 'grid' | 'vertical' | 'spotlight' | 'single'
   spotlightStreamId: null,
   minimizedStreams: new Set(), // Streams que o usuário escolheu fechar/ocultar na tela dele
   activeStreams: new Map(),
@@ -28,6 +28,7 @@ const el = {
   peersCountText: document.getElementById('peers-count-text'),
 
   layoutGridBtn: document.getElementById('layout-grid-btn'),
+  layoutVerticalBtn: document.getElementById('layout-vertical-btn'),
   layoutSpotlightBtn: document.getElementById('layout-spotlight-btn'),
   layoutSingleBtn: document.getElementById('layout-single-btn'),
 
@@ -407,11 +408,36 @@ function closeSpecificStream(streamId) {
 function updateLayoutButtonsUI() {
   const mode = uiState.layoutMode;
   el.layoutGridBtn.classList.toggle('active', mode === 'grid');
+  el.layoutVerticalBtn.classList.toggle('active', mode === 'vertical');
   el.layoutSpotlightBtn.classList.toggle('active', mode === 'spotlight');
   el.layoutSingleBtn.classList.toggle('active', mode === 'single');
 
-  el.streamsStage.classList.remove('layout-grid', 'layout-spotlight', 'layout-single');
+  el.streamsStage.classList.remove('layout-grid', 'layout-vertical', 'layout-spotlight', 'layout-single');
   el.streamsStage.classList.add(`layout-${mode}`);
+}
+
+function isVerticalStage() {
+  const w = el.streamsStage.clientWidth;
+  const h = el.streamsStage.clientHeight;
+  if (w > 0 && h > 0) {
+    return h > w;
+  }
+  return window.innerHeight > window.innerWidth;
+}
+
+function updateStageGridMetrics(visibleCount) {
+  let cols = 1;
+  if (isVerticalStage()) {
+    if (visibleCount <= 3) cols = 1;
+    else if (visibleCount <= 8) cols = 2;
+    else cols = 3;
+  } else {
+    if (visibleCount === 2) cols = 2;
+    else if (visibleCount >= 3 && visibleCount <= 4) cols = 2;
+    else if (visibleCount >= 5 && visibleCount <= 9) cols = 3;
+    else if (visibleCount >= 10) cols = 4;
+  }
+  el.streamsStage.style.setProperty('--grid-cols', String(cols));
 }
 
 function setLayoutMode(mode, targetFocusId = null) {
@@ -471,13 +497,7 @@ function syncStreamsStage() {
     }
   }
 
-  const count = visibleStreams.length;
-  let cols = 1;
-  if (count === 2) cols = 2;
-  else if (count >= 3 && count <= 4) cols = 2;
-  else if (count >= 5 && count <= 9) cols = 3;
-  else if (count >= 10) cols = 4;
-  el.streamsStage.style.setProperty('--grid-cols', String(cols));
+  updateStageGridMetrics(visibleStreams.length);
 
   // Atualiza barra superior de transmissões fechadas/pausadas
   el.minimizedDock.hidden = minimizedList.length === 0;
@@ -523,7 +543,7 @@ function syncStreamsStage() {
     let tier = 'high';
     if (uiState.layoutMode === 'spotlight' && uiState.spotlightStreamId !== id) {
       tier = 'thumbnail';
-    } else if (uiState.layoutMode === 'grid' && visibleStreams.length >= 5) {
+    } else if ((uiState.layoutMode === 'grid' || uiState.layoutMode === 'vertical') && visibleStreams.length >= 5) {
       tier = 'thumbnail';
     }
     engine.setRemoteStreamVisibility(id, isVisible, tier);
@@ -1367,8 +1387,21 @@ function initEvents() {
   });
 
   el.layoutGridBtn.addEventListener('click', () => setLayoutMode('grid'));
+  el.layoutVerticalBtn.addEventListener('click', () => setLayoutMode('vertical'));
   el.layoutSpotlightBtn.addEventListener('click', () => setLayoutMode('spotlight'));
   el.layoutSingleBtn.addEventListener('click', () => setLayoutMode('single'));
+
+  if (typeof ResizeObserver !== 'undefined') {
+    let resizeRaf = null;
+    const stageResizeObserver = new ResizeObserver(() => {
+      if (resizeRaf !== null) return;
+      resizeRaf = requestAnimationFrame(() => {
+        resizeRaf = null;
+        updateStageGridMetrics(el.streamsContainer.children.length);
+      });
+    });
+    stageResizeObserver.observe(el.streamsStage);
+  }
 
   const openAllStreams = () => {
     uiState.minimizedStreams.clear();
